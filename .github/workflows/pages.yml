@@ -1,0 +1,42 @@
+name: 部署监控页面
+
+# 页面部署已合并进 monitor.yml 的 scan job（在扫描后直接用本地最新文件部署）。
+# 本 workflow 仅保留手动入口，作为兜底/调试用，不再监听 push，避免与 monitor.yml 双部署互相 cancel。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare site
+        run: |
+          # 手动兜底部署：从当前 CSV 重新渲染页面，确保页面与 CSV 一致。
+          python scripts/build_pages.py
+          mkdir -p _site
+          cp web/*.html _site/
+          cp data/*.csv _site/
+          cp web/indexA.html _site/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
