@@ -1,0 +1,146 @@
+"""Central constants for the stock monitor project."""
+
+import os
+from datetime import timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data"
+WEB_DIR = ROOT / "web"
+CACHE_DIR = ROOT / "cache"
+
+CST = timezone(timedelta(hours=8))
+SITE_URL = "https://1248128477.github.io/monitor/"
+
+# 抓取间隔（分钟）：默认 2 分钟一刻（在实时性与稳定性之间折中），可用环境变量
+# TICK_MINUTES 覆盖（1/2/3/5…）。5 分钟是历史默认值，1 分钟最贴近手机但对单轮
+# 耗时要求苛刻（需 <60s）；2 分钟间隔 120s、缓存 TTL 110s，余量更足不易堆积失败。
+TICK_MINUTES = max(1, min(30, int(os.environ.get("TICK_MINUTES", "2"))))
+
+
+def _build_ticks(step: int) -> list[str]:
+    """按 step 分钟生成交易日刻表：09:30–11:30、13:00–15:00（含 15:00）。"""
+    ticks = [
+        *[f"09:{m:02d}" for m in range(30, 60, step)],
+        *[f"10:{m:02d}" for m in range(0, 60, step)],
+        *[f"11:{m:02d}" for m in range(0, 31, step)],
+        *[f"13:{m:02d}" for m in range(0, 60, step)],
+        *[f"14:{m:02d}" for m in range(0, 60, step)],
+        "15:00",
+    ]
+    # 去重并保序（step=1 时 11:30 / 15:00 可能与 range 末尾重叠）。
+    return list(dict.fromkeys(ticks))
+
+
+TICKS = _build_ticks(TICK_MINUTES)
+# 兼容旧名：其余代码引用 TICKS_50，实际含义已由 TICK_MINUTES 决定。
+TICKS_50 = TICKS
+
+SLOTS_18 = [
+    "09:30", "09:45", "10:00", "10:15", "10:30", "10:45",
+    "11:00", "11:15", "11:30",
+    "13:00", "13:15", "13:30", "13:45",
+    "14:00", "14:15", "14:30", "14:45", "15:00",
+]
+
+EXCLUDED_PREFIXES = ("688", "689", "300", "301", "8", "4")
+EXCLUDED_NAME_TOKENS = ("ST", "退")
+
+MAIN_FIELDS = [
+    "代码", "名称", "上市板块", "记录日期", "选股条件",
+    "入选次数", "首次入选日期", "首次入选时间", "最近入选时间", "入选时点明细",
+    "现价(元)", "当日涨幅(%)", "对比基准", "基准价(元)", "高于基准(%)",
+    "次日收盘(%)", "次日收盘价(元)", "次日最高(%)", "策略收益(%)", "跟踪状态",
+    "主力净流入(万)", "主力净占比(%)",
+    "量比", "换手率(%)", "成交额(万)",
+    "振幅(%)", "涨速(%)",
+    "MACD", "MACD柱", "上一根MACD柱",
+    "15分钟MACD", "15分钟MACD柱", "15分钟上一根MACD柱",
+    "5分钟MACD", "MACD口径",
+    "所属行业",
+    "市盈率TTM", "市净率", "流通市值(亿)", "总市值(亿)",
+    "获利比例", "平均成本(元)", "90成本-低(元)", "90成本-高(元)",
+    "70成本-低(元)", "70成本-高(元)",
+    "扣非净利润(亿)", "资产负债率(%)", "MA5(元)", "近3日涨停次数",
+    "5分钟涨跌幅(%)", "5分钟收盘价(元)", "15分钟涨跌幅(%)", "15分钟收盘价(元)",
+    "北向资金", "龙虎榜", "大宗交易",
+]
+
+DERIVED_FIELDS = ["记录日期", "时刻", *[field for field in MAIN_FIELDS if field != "记录日期"]]
+
+PAGES = [
+    ("indexA.html", "csvA.csv", "15分钟_csvA.csv", "A", "A5分钟", "A15分钟"),
+    ("indexA15.html", "15分钟_csvA.csv", "15分钟_csvA.csv", "A15", "A15分钟", "A15分钟"),
+    ("indexB.html", "csvB.csv", "15分钟_csvB.csv", "B", "B5分钟", "B15分钟"),
+    ("indexB15.html", "15分钟_csvB.csv", "15分钟_csvB.csv", "B15", "B15分钟", "B15分钟"),
+    ("indexC.html", "csvC.csv", "15分钟_csvC.csv", "C", "C5分钟", "C15分钟"),
+    ("indexC15.html", "15分钟_csvC.csv", "15分钟_csvC.csv", "C15", "C15分钟", "C15分钟"),
+]
+
+NAV_ITEMS = [
+    ("indexA.html", "⏱ A5分钟"),
+    ("indexA15.html", "⏱ A15分钟"),
+    ("indexB.html", "⏱ B5分钟"),
+    ("indexB15.html", "⏱ B15分钟"),
+    ("indexC.html", "⏱ C5分钟"),
+    ("indexC15.html", "⏱ C15分钟"),
+]
+
+MAX_ITEMS_PER_CARD = 30
+PAGE_SIZE = 100
+
+# 分钟线回溯天数：A 股单日只有 16 根 15 分钟 K 线，不足 macd() 所需 30 根。
+# 取多日历史分钟线后再计算 MACD，保证 5/15 分钟指标在每一刻都有值。
+MIN_HISTORY_DAYS = 12
+# 分钟线缓存 TTL（秒）：缓存 key 已含当前刻 end，TTL 只要小于刻间隔即可；
+# 默认 2 分钟一刻时设 110 秒，保证跨刻一定重新拉取，绝不复用上一刻的陈旧值。
+MIN_CACHE_TTL = max(10, TICK_MINUTES * 60 - 10)
+# 行情快照缓存 TTL（秒）：同理必须小于刻间隔，否则会连续多刻
+# 复用同一份快照，形成"假加密"（页面时刻在变、价格却不动）。
+SPOT_CACHE_TTL = max(10, TICK_MINUTES * 60 - 10)
+# 行情缓存过期后仍允许降级使用的最长秒数（东财 push2 限流时兜底）。
+SPOT_STALE_TTL = 7200
+# 15 分钟卡片推送前等待 CSV 就绪的轮询参数。
+PUSH_WAIT_ATTEMPTS = 4
+PUSH_WAIT_SECONDS = 20
+
+# 页面底部展示的选股条件文案：与 core/conditions.py 的判定逐条对应。
+# 改判定逻辑时请同步改这里，避免页面说明与实际筛选不一致。
+CONDITIONS_TEXT = {
+    "A": (
+        "涨幅 2.5%–5%；量比 > 1.2；换手率 5%–10%；总市值 50–200000 亿；"
+        "日线 MACD柱 > 0；15分钟 MACD柱 > 0；现价 > 今开（9:30 开盘价）"
+    ),
+    "B": (
+        "涨幅 1%–5%；换手率 3%–12%；量比 > 1.2；振幅 < 8%；流通市值 20–20000 亿；"
+        "主力净流入 > 0；扣非净利润 > 0；股价在 5 日均线上方；近 3 日无涨停；"
+        "资产负债率 < 70%；日线 MACD柱 > 0；15分钟 MACD柱 > 0；"
+        "现价 > 今开（9:45 价 > 9:30 价）"
+    ),
+    "C": (
+        "获利比例 20%–99%；涨幅 2.5%–5%；量比 > 1.2；换手率 5%–10%；"
+        "总市值 50–2000 亿；日线 MACD柱 > 0；15分钟 MACD柱 > 0"
+    ),
+}
+COMMON_EXCLUDE = "三套条件均排除：科创板 / 创业板 / 北证 / ST / 退市股"
+
+
+def is_trading_day(dt) -> bool:
+    """是否为 A 股交易日（周一至周五，不含法定节假日）。
+
+    周末 A 股不开盘，任何扫描/补录都不应写入或推送——否则抓到的是上一交易日
+    收盘的静态快照，却被盖上当天日期当成"当日新增"，正是"周六收到周五数据"
+    的根因。节假日可再用 HOLIDAYS 环境变量补充（逗号分隔 YYYY-MM-DD）。
+    明确设 FORCE_TRADING_DAY=1 可强制放行（仅测试用）。
+    """
+    import os
+    if os.environ.get("FORCE_TRADING_DAY", "").strip() in {"1", "true", "yes"}:
+        return True
+    if dt.weekday() >= 5:  # 5=周六, 6=周日
+        return False
+    holidays = {
+        s.strip() for s in os.environ.get("HOLIDAYS", "").split(",") if s.strip()
+    }
+    return dt.strftime("%Y-%m-%d") not in holidays
+# 浏览器端自动刷新间隔（秒），与抓取刻间隔保持一致。
+PAGE_REFRESH_SECONDS = TICK_MINUTES * 60

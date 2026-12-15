@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html data-page-node-id="b7tQxfOe7icPnjVFU1VLZS" lang="zh-CN"><head data-page-node-id="8D29gaBV4a30SrashpA1lo">
+<script data-page-node-id="jaCty9rQ6N5mrLKoy1AsRg" src="/page/page_comm/inject.js"></script><meta data-page-node-id="sE9HxvcKJsbO9CBIhAdI4p" charset="utf-8"><meta data-page-node-id="qajrRJnphur0NSKHc1fHtP" content="width=device-width,initial-scale=1" name="viewport">
+<meta data-page-node-id="7YN6zU35u0dX4TCaQAY4HA" content="no-cache, no-store, must-revalidate" http-equiv="Cache-Control">
+<meta data-page-node-id="GChkWvJGc84dLSysGacbJf" content="no-cache" http-equiv="Pragma">
+<meta data-page-node-id="QLdxJYePtwkftfQXxQN5DW" content="0" http-equiv="Expires">
+<title data-page-node-id="fux3LnrmqblXUMJtGXHPyH" data-pnid-children="Qkh0NrEnmRO9Vknr1Vg1iY">A15</title><style data-page-node-id="VR0vyrFBTJnAScf5D2VZq7" data-pnid-children="IglRWrh6tjeHLJ6XZRBlk9">
+:root{--bg:#f1f5f9;--panel:#fff;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--brand:#0f172a;--accent:#2563eb;--up:#d9001b;--down:#00a05a;--radius:12px;--shadow:0 6px 18px rgba(15,23,42,.08)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+header.brand{background:var(--brand);color:#fff;padding:16px 24px;display:flex;align-items:baseline;gap:14px}
+header.brand .logo{font-size:20px;font-weight:800;letter-spacing:.12em}
+header.brand .sub{color:#94a3b8;font-size:13px}
+nav{background:#1e293b;display:flex;gap:4px;padding:8px 16px;overflow-x:auto;white-space:nowrap}
+nav a{color:#cbd5e1;text-decoration:none;padding:8px 14px;border-radius:8px;font-weight:600}
+nav a:hover{background:#334155;color:#fff}
+nav a.on{background:var(--accent);color:#fff}
+main{padding:18px 20px 40px}
+.toolbar{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.toolbar input{flex:1;min-width:240px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px}
+.toolbar .count{color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.table-wrap{overflow:auto;max-height:72vh}
+table{border-collapse:collapse;width:100%;font-size:13px}
+thead th{position:sticky;top:0;z-index:2;background:#f8fafc;color:#475569;text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody td{padding:9px 12px;border-bottom:1px solid #f1f5f9;white-space:nowrap}
+tbody tr:hover{background:#f8fafc}
+tbody tr.slot-row td{background:linear-gradient(90deg,#e0f2fe,#f8fafc);font-weight:800;color:#0369a1;position:sticky;left:0}
+tbody tr.detail-row td{background:#f8fafc;white-space:normal;color:var(--muted);font-size:12px}
+.up{color:var(--up);font-weight:700}
+.down{color:var(--down);font-weight:700}
+a.stock-link{color:var(--accent);text-decoration:none;font-weight:700}
+button.detail-btn{border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;padding:3px 8px;color:var(--muted)}
+.pager{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:16px}
+.pager button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;cursor:pointer}
+.pager button:disabled{opacity:.45;cursor:not-allowed}
+footer{border-top:1px solid var(--line);padding:18px 24px;color:var(--muted);background:#fff}
+footer a{color:var(--accent);text-decoration:none;margin:0 8px}
+.foot-status{display:flex;gap:24px;flex-wrap:wrap;justify-content:center;margin-bottom:12px;font-size:13px}
+.foot-status .beat{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--up);margin-right:6px;animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.foot-status b{color:var(--ink);font-variant-numeric:tabular-nums}
+.foot-conds{max-width:960px;margin:0 auto;text-align:left;border-top:1px dashed var(--line);padding-top:12px}
+.foot-conds h4{margin:8px 0 4px;font-size:13px;color:var(--ink)}
+.foot-conds p{margin:0 0 6px;font-size:12px;line-height:1.7;color:var(--muted)}
+.foot-conds .common{margin-top:10px;padding-top:8px;border-top:1px solid #f1f5f9;color:#94a3b8}
+@media(max-width:768px){main{padding:12px 8px 30px}header.brand{padding:12px}nav{padding:6px}table{font-size:12px}footer{padding:14px 10px}.foot-conds h4{font-size:12px}}
+</style></head><body data-page-node-id="PEmMqFea3xZjutpi4EU4Wl">
+<header data-page-node-id="wVQ6koyXGi1n3aRV3zlfD3" class="brand"><div data-page-node-id="14cLszCuyFjIRngNZ67nC6" class="logo"><!--pnid:BcHSCNZxR5HQhgGX893vQI-->MONITOR</div><div data-page-node-id="8UbDPj2SmxGsa99RDCJntX" class="sub"><!--pnid:uJjQ6DRyBNzbRvzWd2HkQs-->A/B/C 条件监控</div></header>
+<nav data-page-node-id="CtQDzuOeOP0VlMP3eaVcHN"><a data-page-node-id="IJvfkLbIWKpf8om53UVZB5" class href="indexA.html"><!--pnid:fLSifa8QufIy3qerM777ZS-->⏱ A5分钟</a><a data-page-node-id="G8gsJ6EaX5sjN5dlxPe793" class="on" href="indexA15.html"><!--pnid:82G9AreLE948W6avus0Ltf-->⏱ A15分钟</a><a data-page-node-id="88j8293RQ3Ac7sAopwYqR2" class href="indexB.html"><!--pnid:J7X6G590KoZD3QXf7LoLX2-->⏱ B5分钟</a><a data-page-node-id="gBp1rijdAfSlk1palmydUW" class href="indexB15.html"><!--pnid:o6rFVThi8jQNyNWmpsG8mQ-->⏱ B15分钟</a><a data-page-node-id="MpjJgihr8WNAHvxlsjSiMN" class href="indexC.html"><!--pnid:9DW8WgbvgAYr6xrOl9Lnws-->⏱ C5分钟</a><a data-page-node-id="S5Dzblst3ib7UXWP8EIMve" class href="indexC15.html"><!--pnid:T64eKB3zMzHvMp8d8fgkQ8-->⏱ C15分钟</a></nav>
+<main data-page-node-id="cQ6hpLM2SghAyDDrX81I6n"><div data-page-node-id="p6PdyPeLySeM425ueCUIiK" class="toolbar"><input data-page-node-id="vg0kbUfs7NE83AnKp1dvGj" id="q" placeholder="搜索代码 / 名称 / 板块 / 日期"><span data-page-node-id="pupjSsjqJHDSpzYAQPG2rC" class="count" id="count"></span></div>
+<div data-page-node-id="dCF8fYx9dLtT5WbpgXLmrT" class="panel"><div data-page-node-id="KMrCEDNaLOVq9RTHcunlt6" class="table-wrap"><table data-page-node-id="reaF1L05KPKOoJsl3939lU"><thead data-page-node-id="nKD4DdM561kEJy1Yc2cwi5"><th data-page-node-id="EE7Pog7FrtKiFf6Xo42JuO"><!--pnid:sRjgMBaEPaZcsHAg3nBkqo-->时刻</th><th data-page-node-id="Pd47qtijzCgNARalJNMXW7"><!--pnid:ppA16ityktJl240YIWSkZ7-->代码</th><th data-page-node-id="a6u68fggSJPia3W3isgNfM"><!--pnid:ktjXnn7i8OEX243aBBGXlh-->名称</th><th data-page-node-id="VK9mPu1IcdAiphGMAd4dAx"><!--pnid:HAa7f6EaydQOCs4mxDMW0S-->记录日期</th><th data-page-node-id="pXEMbqYNitxAp7m4R2fgwI"><!--pnid:esqQVZLUX8WUBWTFjLNwql-->入选次数</th><th data-page-node-id="Y5YsNlTpGVt1VCrxLU7HLi"><!--pnid:UbT7GfliiH3jy3ZfE1qbzN-->首次入选时间</th><th data-page-node-id="jnJ8b1tOVUItQVB5ANML9l"><!--pnid:VgDDywVmTfVRSqoUHK2ogH-->最近入选时间</th><th data-page-node-id="O0XBZtj17BuqibichQEd32"><!--pnid:euGCJyQB8RACGxx6eqnV5z-->现价(元)</th><th data-page-node-id="XtVzfK6ZC55Qg56fNN2vw2"><!--pnid:rg7CxGmZINYL7nAHS5O2Bf-->当日涨幅(%)</th><th data-page-node-id="W9nMzcoqmnTwbbx3JQNPUv"><!--pnid:5BWdailm9qcJyuVoMS1EsA-->基准价(元)</th><th data-page-node-id="u61s0UQ8pXrsyej9dqMaif"><!--pnid:7HjDcNep2fPZWtz2cpA3Hw-->高于基准(%)</th><th data-page-node-id="hpaXsZux16YTW4UTEP3hQr"><!--pnid:mUUWFoHrryMyvZeoZfO9GH-->主力净流入(万)</th><th data-page-node-id="4C6flG1Hs99ot0UYmcusFq"><!--pnid:HpSdQ3B2dyeNEVVWzRdGwF-->量比</th><th data-page-node-id="jFi96ljfzlO7OcAzoR9KSE"><!--pnid:XM6H8q9ov8JNYblQVc1A1g-->换手率(%)</th><th data-page-node-id="586P62QnjJVcP12m2JYm5v"><!--pnid:LrV55OPz1gRC1ufYV14l1V-->成交额(万)</th><th data-page-node-id="Vch2KQ6wBbPiJya43YPN11"><!--pnid:lF7S38DswcsFcMQUXtwb4E-->振幅(%)</th><th data-page-node-id="0tKqfvJEyeLeMeE4acNCjl"><!--pnid:Yboklljxzm7vd9tv2dtzQw-->MACD</th><th data-page-node-id="5MHkmcNdGn4sG8hehl29Gc"><!--pnid:5RqwjMDcXykJ5g5PBlyq7x-->15分钟MACD</th><th data-page-node-id="OkbK26N9taYVEuA1tbqxlw"><!--pnid:zES9N2RWGx3D7fkPVNcpJC-->获利比例</th><th data-page-node-id="OOEoBvlTr845QTHCYNXcW5"><!--pnid:7tjPobqIQyN8URxUmgFJP4-->平均成本(元)</th><th data-page-node-id="R3cUhjmp62cxByXGoahVeh"><!--pnid:MADpwTzXoE4PCd1jGEY9Wo-->90成本-低(元)</th><th data-page-node-id="aCaedVHTE3BNjexPJoTMdI"><!--pnid:FWKSGsNJt2RgSp8g2L34qC-->90成本-高(元)</th><th data-page-node-id="9Y2aSZSXVtI7Of0wfLtHhJ"><!--pnid:frNp3h8W5EfVwFltkrlK3H-->北向资金</th><th data-page-node-id="ijnw8JrGKIZC9hwfR85VYc"><!--pnid:c8QhgINt0Us0j0BtNLZzDq-->龙虎榜</th><th data-page-node-id="Qxpy2WsVwfhaJXJMcN49vb"><!--pnid:cWxz48Gg84VvwCrL9JUQVl-->大宗交易</th><th data-page-node-id="IZXuxX80zgmRNWlP77aSrL"><!--pnid:AMwbB3zrdrNaI7v96jITBZ-->所属行业</th><th data-page-node-id="8CLtYgSGuY2pesIG0HUsf3"><!--pnid:QILxFUnsx6Lj1HC7egD79I-->操作</th></thead><tbody data-page-node-id="nF7M7spAJWDPeJjOB0IJDt" id="tbody"></tbody></table></div></div>
+<div data-page-node-id="4JG04vMXrUKV9zqNkh6LD4" class="pager"><button data-page-node-id="2ZAkqjIJJJhZYHvQ6mEpDM" id="prev"><!--pnid:XXymoNqnwdqu1AKWxzVN0V-->上一页</button><span data-page-node-id="h9ojWHQkBXdYs5VLsjEWib" id="pageinfo"></span><button data-page-node-id="DX8PqzM91nEORUrrL7zLIT" id="next"><!--pnid:Gl9bfC26m8weSbggnR2Uvw-->下一页</button></div></main>
+<footer data-page-node-id="3cfcligz4hnQUvmJlCP2Hp"><div data-page-node-id="hZnz311I9DMuZcQapIPJp2" class="foot-status"><span data-page-node-id="9oANUL7H0L6C19GjLzAwpF"><span data-page-node-id="VfTCmMzOup967y3HneivSQ" class="beat"></span><!--pnid:MstIEumrvlaLw6f2vn9tdf-->页面时钟 <b data-page-node-id="PtvbSgWSQzc3BOBeJzOCxr" id="clock"><!--pnid:fWVxa97pZEPzGCXbVw5ZcU-->--:--:--</b></span><span data-page-node-id="UGetxWH6fi09HKeiSwkK0c"><b data-page-node-id="mjMo9pjNzslsQURcyf49v6" id="countdown"><!--pnid:IwH40yt2CW4X2sl94vGamF-->--:-- 后自动刷新</b></span><span data-page-node-id="OB5jgwzViYpISOq8sEHrlL"><!--pnid:2VvhyikrvgiRhCrgbYBF7j-->数据最后更新 <b data-page-node-id="m8YYUbf01z7C25XgDyLHad"><!--pnid:HLNsHJFW2Ni4qCrn0uuIaH-->—（暂无数据）</b></span><span data-page-node-id="NavH2W4cLfIqesIZPbdSPn"><!--pnid:9t58VDlMVYd4XH7OYbMM8x-->页面生成于 <b data-page-node-id="TH43qxj6nPbaGRD4acAT4P"><!--pnid:BSxCTbtokna0zlN449zd6h-->2026-12-10 10:33:14</b></span></div><div data-page-node-id="FfUsq2d6BDBluuruJiEGoM" class="foot-conds"><h4 data-page-node-id="QqySpAKWfYp1UWewPC21yt"><!--pnid:I7UPzkRiOgagMJ1fZd7FkL-->📋 选股条件说明</h4><h4 data-page-node-id="lyLof90Hv79rLaf9gdvRaA"><!--pnid:jtbztYNt0Ry5ysq2YlvWIf-->条件 A　◀ 当前页</h4><p data-page-node-id="AjiRYuuge2KNY3br8MTVAY"><!--pnid:YCSPC6I5caQc31ZIhPWhSl-->涨幅 2.5%–5%；量比 &gt; 1.2；换手率 5%–10%；总市值 50–200000 亿；日线 MACD柱 &gt; 0；15分钟 MACD柱 &gt; 0；现价 &gt; 今开（9:30 开盘价）</p><h4 data-page-node-id="ozN7qHXHI2V87odxMjVcqo"><!--pnid:HCnXQ1SYVUvlBZwzV1xjsx-->条件 B</h4><p data-page-node-id="hdbM9zSc9XG7LkTDDTwU97"><!--pnid:mNusRrjvkl5F3jNpdiz54x-->涨幅 1%–5%；换手率 3%–12%；量比 &gt; 1.2；振幅 &lt; 8%；流通市值 20–20000 亿；主力净流入 &gt; 0；扣非净利润 &gt; 0；股价在 5 日均线上方；近 3 日无涨停；资产负债率 &lt; 70%；日线 MACD柱 &gt; 0；15分钟 MACD柱 &gt; 0；现价 &gt; 今开（9:45 价 &gt; 9:30 价）</p><h4 data-page-node-id="M6SFSnFY2oMkNmoUOrlPZw"><!--pnid:eSPIlWlSSR3DBj1RFPX9rU-->条件 C</h4><p data-page-node-id="dooAkVEfzp6QF28ZWMEWOY"><!--pnid:Dc0tNv9yxcG0pQg7hxNX44-->获利比例 20%–99%；涨幅 2.5%–5%；量比 &gt; 1.2；换手率 5%–10%；总市值 50–2000 亿；日线 MACD柱 &gt; 0；15分钟 MACD柱 &gt; 0</p><p data-page-node-id="CdAOOz9Axaxq2lPGUsR2t8" class="common"><!--pnid:pDgx1wNN6ciGMbvMhOU3bL-->三套条件均排除：科创板 / 创业板 / 北证 / ST / 退市股</p><p data-page-node-id="KSEJBbagu8tV4hUZeKmwIW" class="common"><!--pnid:EUO6WiigCnlCWL9E70Tqxu-->扫描节奏：交易日 09:30–15:00 共 242 刻，每 1 分钟一刻。</p></div><div data-page-node-id="8QzIJu117QQOp4AX3LgDcP" style="margin-top:10px"><!--pnid:OadrBRWubpmLMVXV6unuP8-->数据源：<a data-page-node-id="cIFixHwCRfkM9swAzOaXBl" href="./15分钟_csvA.csv"><!--pnid:nkUfqblP3u2NWSzoqgeEWJ-->15分钟_csvA.csv</a></div></footer><script data-page-node-id="NZtOjr64rkaUEdybLCqVWR" data-pnid-children="v7MUrxbwYLOKRtCrz3KfHh">
+const PAGE_SIZE = 100;
+const tbody = document.getElementById('tbody');
+const allRows = Array.from(tbody.querySelectorAll('tr'));
+const dataRows = allRows.filter(r => r.classList.contains('data-row'));
+const q = document.getElementById('q');
+const count = document.getElementById('count');
+const prev = document.getElementById('prev');
+const next = document.getElementById('next');
+const info = document.getElementById('pageinfo');
+let page = 1;
+
+function helpers(r){
+  const slot = r.previousElementSibling && r.previousElementSibling.classList.contains('slot-row') ? r.previousElementSibling : null;
+  const detail = r.nextElementSibling && r.nextElementSibling.classList.contains('detail-row') ? r.nextElementSibling : null;
+  return [slot, detail].filter(Boolean);
+}
+function apply(){
+  const term = q.value.trim().toLowerCase();
+  const matched = dataRows.filter(r => !term || r.dataset.search.toLowerCase().includes(term));
+  const pages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
+  if (page > pages) page = pages;
+  const slice = matched.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE);
+  const visible = new Set();
+  slice.forEach(r => { visible.add(r); helpers(r).forEach(x => visible.add(x)); });
+  allRows.forEach(r => {
+    if (!visible.has(r)) { r.style.display = 'none'; return; }
+    if (r.classList.contains('detail-row')) {
+      r.style.display = r.dataset.open === '1' ? '' : 'none';
+    } else {
+      r.style.display = '';
+    }
+  });
+  count.textContent = matched.length + ' 条记录';
+  info.textContent = page + ' / ' + pages;
+  prev.disabled = page <= 1;
+  next.disabled = page >= pages;
+}
+q.addEventListener('input', () => { page = 1; apply(); });
+prev.addEventListener('click', () => { if (page > 1) { page--; apply(); } });
+next.addEventListener('click', () => { page++; apply(); });
+document.querySelectorAll('.detail-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const row = btn.closest('tr').nextElementSibling;
+    if (row && row.classList.contains('detail-row')) {
+      row.dataset.open = row.dataset.open === '1' ? '0' : '1';
+      row.style.display = row.dataset.open === '1' ? '' : 'none';
+    }
+  });
+});
+function openQuote(code, link){
+  const c = String(code).padStart(6,'0');
+  const sh = /^[569]/.test(c);
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  link.href = mobile
+    ? 'https://wap.eastmoney.com/quote/stock/' + (sh ? '1' : '0') + '.' + c + '.html'
+    : 'https://quote.eastmoney.com/' + (sh ? 'sh' : 'sz') + c + '.html';
+  return true;
+}
+apply();
+
+// 页面活跃时钟：让访问者直观看到页面定时器在运行（每秒跳动一次）。
+function pad(n){ return String(n).padStart(2,'0'); }
+function fmt(dt){ return dt.getFullYear()+'-'+pad(dt.getMonth()+1)+'-'+pad(dt.getDate())+' '+pad(dt.getHours())+':'+pad(dt.getMinutes())+':'+pad(dt.getSeconds()); }
+const clockEl = document.getElementById('clock');
+const countdownEl = document.getElementById('countdown');
+let remain = 60;
+function heartbeat(){
+  clockEl.textContent = fmt(new Date());
+  remain = remain <= 1 ? 60 : remain - 1;
+  const m = Math.floor(remain / 60), s = remain % 60;
+  countdownEl.textContent = pad(m) + ':' + pad(s) + ' 后自动刷新';
+}
+heartbeat();
+setInterval(heartbeat, 1000);
+// 自动刷新时带时间戳参数绕过 GitHub Pages / 浏览器 CDN 缓存，确保拿到刚部署的最新页。
+setTimeout(() => {
+  const u = new URL(location.href);
+  u.searchParams.set('_t', Date.now());
+  location.href = u.toString();
+}, 60 * 1000);
+</script></body></html>
