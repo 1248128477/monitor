@@ -46,7 +46,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          # 缓存 pip：akshare 依赖超重，冷启动装一次要几十秒，命中只需几秒。
+          # 缓存 pip：依赖装一次冷启动几十秒，命中只需几秒。
           cache: 'pip'
           cache-dependency-path: requirements.txt
 
