@@ -28,6 +28,28 @@ def is_excluded(code: str, name: str) -> bool:
     return any(token in name.upper() for token in EXCLUDED_NAME_TOKENS)
 
 
+def macd_strict(snapshot: dict | None) -> bool:
+    """C 条件专用：MACD柱(hist)>0 且 DIF>DEA 同时成立。
+
+    hist=2×(DIF−DEA)，故 hist>0 与 DIF>DEA 数学等价；这里两条都显式判断，
+    完全对齐用户对 C 条件"macd>0 且 DIF>DEA"的逐字描述。
+    """
+    if not snapshot:
+        return False
+    hist = num(snapshot.get("hist"))
+    dif = num(snapshot.get("dif"))
+    dea = num(snapshot.get("dea"))
+    return hist is not None and dif is not None and dea is not None and hist > 0 and dif > dea
+
+
+def macd_hist_pos(snapshot: dict | None) -> bool:
+    """C 条件专用：只看 MACD柱(hist)>0（用于 40/50 分钟，用户只要求 macd>0）。"""
+    if not snapshot:
+        return False
+    hist = num(snapshot.get("hist"))
+    return hist is not None and hist > 0
+
+
 def macd_ok(snapshot: dict | None, require_strength: bool) -> bool:
     """对齐东方财富 APP 的"MACD值"口径。
 
@@ -103,15 +125,14 @@ def evaluate(condition: str, base: dict, ctx: dict) -> bool:
         ])
 
     if condition == "C":
-        profit_ratio = num(ctx.get("获利比例"))
+        # C 改为纯多周期 MACD：30/60 分钟要求 macd>0 且 DIF>DEA，
+        # 40/50 分钟要求 macd>0。不再看涨幅/换手/量比/市值/获利比例。
+        # 排除项（ST/退市/科创/创业/北交）已在函数开头统一处理。
         return all([
-            in_range(profit_ratio, 20, 99),
-            in_range(pct, 2.5, 5),
-            vr is not None and vr > 1.2,
-            in_range(turnover, 5, 10),
-            in_range(total_cap, 50, 2000),
-            macd_ok(ctx.get("macd_daily"), False),
-            macd_ok(ctx.get("macd_15"), True),
+            macd_strict(ctx.get("macd_30")),
+            macd_strict(ctx.get("macd_60")),
+            macd_hist_pos(ctx.get("macd_40")),
+            macd_hist_pos(ctx.get("macd_50")),
         ])
 
     return False

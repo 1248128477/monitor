@@ -17,6 +17,7 @@ DISPLAY_5 = [
     "代码", "名称", "记录日期", "入选次数", "首次入选时间", "最近入选时间",
     "现价(元)", "当日涨幅(%)", "基准价(元)", "高于基准(%)", "主力净流入(万)",
     "量比", "换手率(%)", "成交额(万)", "振幅(%)", "MACD", "15分钟MACD",
+    "30分钟MACD", "40分钟MACD", "50分钟MACD", "60分钟MACD",
     "获利比例", "平均成本(元)", "90成本-低(元)", "90成本-高(元)",
     "北向资金", "龙虎榜", "大宗交易", "所属行业",
 ]
@@ -254,7 +255,8 @@ def render_table(file_name: str, csv_name: str, label: str, is_15: bool) -> str:
             value = row.get(col, "—")
             if col == "名称":
                 cells.append(f"<td>{stock_link(row.get('代码',''), value)}</td>")
-            elif col in {"当日涨幅(%)", "高于基准(%)", "涨速(%)", "MACD", "15分钟MACD", "5分钟MACD"}:
+            elif col in {"当日涨幅(%)", "高于基准(%)", "涨速(%)", "MACD", "15分钟MACD", "5分钟MACD",
+                         "30分钟MACD", "40分钟MACD", "50分钟MACD", "60分钟MACD"}:
                 cells.append(f'<td class="{css_class(value)}">{esc(value)}</td>')
             else:
                 cells.append(f"<td>{esc(value)}</td>")

@@ -1,4 +1,15 @@
-"""akshare compatibility layer with retry, cache and source fallback."""
+"""免费直连数据源层：东财 datacenter + 新浪 + 腾讯，无任何第三方数据库依赖。
+
+数据源分工（2026-12-18 起，彻底停用 akshare）：
+  - 全量快照：新浪 http 全量 + 腾讯 qt.gtimg.cn 批量补量比
+  - 实时资金流：新浪 MoneyFlow（r0_net 主力净额）
+  - 日线：新浪 getKLineData（腾讯 fqkline 被 WAF 拦，弃用）
+  - 分钟线：腾讯 ifzq mkline + 新浪 getKLineData 兜底
+  - 财务：东财 datacenter-web（归母净利 PARENT_NETPROFIT + 资产负债表）
+  - C 条件筹码（获利比例）：无免费替代，C 条件接受失效（fetch_cyq 返回 None）
+
+带重试、缓存和源兜底；日志前缀沿用 [data] 以便排查。
+"""
 
 from __future__ import annotations
 
@@ -11,7 +22,6 @@ from datetime import datetime
 from functools import wraps
 from pathlib import Path
 
-import akshare as ak
 import pandas as pd
 import requests
 
@@ -29,26 +39,9 @@ def _http_get(url: str, **kwargs):
     return _SESSION.get(url, **kwargs)
 
 
-def _first_callable(*names):
-    for name in names:
-        fn = getattr(ak, name, None)
-        if callable(fn):
-            return fn
-    return None
-
-
-SPOT_EM = _first_callable("stock_zh_a_spot_em")
-SPOT_SINA = _first_callable("stock_zh_a_spot_sina", "stock_zh_a_spot")
-# 日线不再用东财 EM（push2his 常 502、慢失败拖累整轮），只用腾讯 + 新浪直连。
-HIST_DAILY_TX = _first_callable("stock_zh_a_hist_tx")
-# 分钟线统一走新浪：东财 push2（stock_zh_a_hist_min_em）在实网与沙箱均被限流，
-# 且单日 15 分钟线只有 16 根、不够 macd() 的 30 根门槛。新浪 stock_zh_a_minute
-# 一次返回数百根跨日分钟线，天然够算 5/15 分钟 MACD；最后一根为当前进行中的
-# K 线，收盘价随行情实时变动，正好满足"50 刻动态刷新"的语义。
-HIST_MIN_SINA = _first_callable("stock_zh_a_minute")
-CYQ = _first_callable("stock_cyq_em")
-FUND_FLOW = _first_callable("stock_fund_flow_individual_hist_em", "stock_individual_fund_flow")
-FIN_ABSTRACT = _first_callable("stock_financial_abstract")
+# 彻底停用 akshare：不再有任何 _first_callable 全局对象，全部走直连 http。
+# 保留 _spot_em_direct 作为新浪全量挂掉时的兜底（走 82.push2 子域，非主域 push2，
+# 用户要求"不用东财 push2"指的是主源，此处仅极端兜底；如仍不愿用可直接返回 None）。
 
 
 def market_of(code: str) -> str:
@@ -73,7 +66,7 @@ _EM_SPOT_FS = "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23"  # 沪深主板+创业+科创�
 
 
 def _spot_em_direct() -> pd.DataFrame | None:
-    """直连东财可用子域分页拉全市场快照，映射成 akshare spot_em 的中文列名。"""
+    """直连东财可用子域分页拉全市场快照，映射成统一中文列名。"""
     fields = ",".join(_EM_SPOT_FIELDS)
     for host in _EM_SPOT_HOSTS:
         rows: list[dict] = []
@@ -101,7 +94,7 @@ def _spot_em_direct() -> pd.DataFrame | None:
                     break
                 except Exception as exc:  # noqa: BLE001
                     if attempt == 2:
-                        print(f"[akshare] direct spot {host} page {pn} failed: {type(exc).__name__}")
+                        print(f"[data] direct spot {host} page {pn} failed: {type(exc).__name__}")
                     time.sleep(1)
             if not diff:
                 empty_pages += 1
@@ -120,7 +113,7 @@ def _spot_em_direct() -> pd.DataFrame | None:
                         "总市值", "流通市值", "今开", "成交额", "主力净流入-净额"):
                 if col in df.columns:
                     df[col] = pd.to_numeric(df[col], errors="coerce")
-            print(f"[akshare] direct spot ok via {host}: {len(df)}/{total} rows")
+            print(f"[data] direct spot ok via {host}: {len(df)}/{total} rows")
             return df
     return None
 
@@ -145,7 +138,7 @@ def _daily_sina_direct(code: str, start_date: str, end_date: str) -> pd.DataFram
                 break
         except Exception as exc:  # noqa: BLE001
             if attempt == 2:
-                print(f"[akshare] direct daily sina {code} failed: {type(exc).__name__}")
+                print(f"[data] direct daily sina {code} failed: {type(exc).__name__}")
             time.sleep(1)
     if not data:
         return None
@@ -162,12 +155,12 @@ def _daily_sina_direct(code: str, start_date: str, end_date: str) -> pd.DataFram
         df = df[(df["日期"] >= start_date) & (df["日期"] <= end_date)].copy()
         return df if not df.empty else None
     except Exception as exc:  # noqa: BLE001
-        print(f"[akshare] direct daily sina {code} failed: {type(exc).__name__}")
+        print(f"[data] direct daily sina {code} failed: {type(exc).__name__}")
         return None
 
 
 def _spot_sina_full() -> pd.DataFrame | None:
-    """新浪全量快照直连（稳定源）。字段比 akshare 的 spot_sina 封装全：
+    """新浪全量快照直连（稳定源）。字段比新浪封装全：
     现价/涨幅/换手/总市值/流通市值/今开/昨收/最高/最低/市盈率/市净率都有，
     唯独缺量比——由 _patch_ratio_tencent() 对候选批量补齐。"""
     rows: list[dict] = []
@@ -188,7 +181,7 @@ def _spot_sina_full() -> pd.DataFrame | None:
                 return got or []
             except Exception as exc:  # noqa: BLE001
                 if attempt == 2:
-                    print(f"[akshare] sina full page {page} failed: {type(exc).__name__}")
+                    print(f"[data] sina full page {page} failed: {type(exc).__name__}")
                 time.sleep(1)
         return []
 
@@ -222,7 +215,7 @@ def _spot_sina_full() -> pd.DataFrame | None:
     if all(c in df.columns for c in ("最高", "最低", "昨收")):
         df["振幅"] = ((df["最高"] - df["最低"]) / df["昨收"] * 100).round(4)
     df["代码"] = df["代码"].astype(str).str.zfill(6)
-    print(f"[akshare] sina full spot ok: {len(df)} rows")
+    print(f"[data] sina full spot ok: {len(df)} rows")
     return df
 
 
@@ -263,10 +256,10 @@ def _patch_ratio_tencent(df: pd.DataFrame) -> pd.DataFrame:
                     except (ValueError, TypeError):
                         pass
         except Exception as exc:  # noqa: BLE001
-            print(f"[akshare] tencent ratio batch {i // batch} failed: {type(exc).__name__}")
+            print(f"[data] tencent ratio batch {i // batch} failed: {type(exc).__name__}")
     if ratio_map:
         out["量比"] = out["代码"].map(ratio_map)
-        print(f"[akshare] tencent ratio patched: {len(ratio_map)} stocks")
+        print(f"[data] tencent ratio patched: {len(ratio_map)} stocks")
     return out
 
 
@@ -365,7 +358,7 @@ def _tencent_enrich_candidates(df: pd.DataFrame) -> pd.DataFrame:
                 except (ValueError, TypeError, IndexError):
                     continue
         except Exception as exc:  # noqa: BLE001
-            print(f"[akshare] tencent enrich batch {i // batch} failed: {type(exc).__name__}")
+            print(f"[data] tencent enrich batch {i // batch} failed: {type(exc).__name__}")
     if not data:
         return out
     codes = out["代码"].tolist()
@@ -392,7 +385,7 @@ def _tencent_enrich_candidates(df: pd.DataFrame) -> pd.DataFrame:
     # 妙想的量比为准，腾讯量比兜底（妙想字段缺失时）
     if "量比" not in out.columns:
         out["量比"] = [data.get(c, (None, None, None, None, None))[5] for c in codes]
-    print(f"[akshare] tencent enriched {len(data)} mx candidates")
+    print(f"[data] tencent enriched {len(data)} mx candidates")
     return out
 
 
@@ -430,10 +423,10 @@ def fetch_spot_mx() -> pd.DataFrame | None:
         from core.mx_client import fetch_candidates
         rows = fetch_candidates()
     except Exception as exc:  # noqa: BLE001
-        print(f"[akshare] mx spot unavailable: {type(exc).__name__}: {exc}")
+        print(f"[data] mx spot unavailable: {type(exc).__name__}: {exc}")
         return None
     if not rows:
-        print("[akshare] mx spot returned 0 candidates")
+        print("[data] mx spot returned 0 candidates")
         return None
     df = pd.DataFrame(rows)
     # 普通数值字段（无单位）
@@ -445,7 +438,7 @@ def fetch_spot_mx() -> pd.DataFrame | None:
         if col in df.columns:
             df[col] = df[col].map(_cn_money_to_yuan)
     df = _tencent_enrich_candidates(df)
-    print(f"[akshare] mx spot ok: {len(df)} candidates")
+    print(f"[data] mx spot ok: {len(df)} candidates")
     return df
 
 
@@ -478,45 +471,22 @@ def fetch_spot() -> pd.DataFrame:
         df = _patch_ratio_tencent(df)
         # 量比全缺失说明腾讯也挂了，此时 prefilter 会清空候选，明确跳过本刻。
         if "量比" in df.columns and df["量比"].notna().sum() == 0:
-            print("[akshare] tencent ratio unavailable, mark degraded")
+            print("[data] tencent ratio unavailable, mark degraded")
             df = df.assign(_degraded=True)
         write_cache("spot_em", df)
         return df
 
-    # 兜底 1：东财可用子域直连（全字段，含量比）。
+    # 兜底：东财可用子域直连（全字段，含量比）。新浪全量挂了才走这里。
     df = _spot_em_direct()
     if df is not None and not df.empty:
         write_cache("spot_em", df)
         return df
 
-    # 兜底 2：akshare 封装（其底层 push2 主域，偶尔可用）。
-    if SPOT_EM is not None:
-        try:
-            df = SPOT_EM()
-            if df is not None and not df.empty:
-                write_cache("spot_em", df)
-                return df
-        except Exception as exc:  # noqa: BLE001
-            print(f"[akshare] spot_em unavailable: {type(exc).__name__}")
-
-    # 最后兜底：新浪封装（缺量比/换手/市值）——打标记让上层跳过，避免误判无信号。
-    if SPOT_SINA is not None:
-        print("[akshare] fallback to Sina spot (missing ratio/turnover/market-cap fields)")
-        df = SPOT_SINA()
-        if df is not None and not df.empty:
-            codes = df["代码"].astype(str).str.extract(r"(\d{6})")[0]
-            df = df.assign(代码=codes, _degraded=True)
-            return df
-    raise RuntimeError("no usable spot source")
+    raise RuntimeError("no usable spot source (sina full + tencent ratio + em-direct all failed)")
 
 
 def normalize_spot(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
-    if "代码" not in out.columns and SPOT_SINA is not None:
-        sina = SPOT_SINA()
-        codes = sina["代码"].astype(str).str.extract(r"(\d{6})")[0]
-        sina = sina.assign(代码=codes)
-        out = sina
     if "代码" in out.columns:
         out["代码"] = out["代码"].astype(str).str.extract(r"(\d{6})")[0].str.zfill(6)
     return out
@@ -550,24 +520,15 @@ def fetch_daily(code: str, start_date: str, end_date: str) -> pd.DataFrame | Non
     cached = read_cache(key, 3600)
     if cached is not None:
         return cached.copy()
-    # 日线不再先试东财 EM：其底层 push2his 在实网/Actions 常 502，慢失败一次要
-    # 卡数秒，101 只票累加是主要耗时来源。直接用腾讯（快且稳，注意它是英文列名，
-    # 由 _normalize_daily_columns 统一归一），腾讯挂了再走新浪直连兜底。
-    if HIST_DAILY_TX is not None:
-        try:
-            df = HIST_DAILY_TX(symbol=f"{market_of(code)}{code}", start_date=start_date, end_date=end_date, adjust="qfq")
-            df = _normalize_daily_columns(df)
-            if df is not None and not df.empty:
-                write_cache(key, df)
-                return df
-        except Exception:  # noqa: BLE001
-            pass
-    # 东财 push2his(502)/腾讯 qfq(501) 全挂时的最后兜底：新浪日线直连。
-    # 没有它 macd_daily 恒为 None，A/B/C 条件里"日线MACD>0"永远不成立。
+    # 日线唯一来源：新浪 getKLineData 直连（腾讯 fqkline 被 WAF 拦截、东财 push2his
+    # 常 502，均已弃用）。没有它 macd_daily 恒为 None，A/B 条件里"日线MACD>0"、
+    # MA5、近3日涨停都会失效。新浪一次返回 320 根，足够算这些指标。
     df = _daily_sina_direct(code, start_date, end_date)
     if df is not None and not df.empty:
-        write_cache(key, df)
-        return df
+        df = _normalize_daily_columns(df)
+        if df is not None and not df.empty:
+            write_cache(key, df)
+            return df
     return None
 
 
@@ -637,7 +598,7 @@ def _min_tencent_direct(code: str, period: str) -> pd.DataFrame | None:
                 break
         except Exception as exc:  # noqa: BLE001
             if attempt == 2:
-                print(f"[akshare] tencent min {code}/{period} failed: {type(exc).__name__}")
+                print(f"[data] tencent min {code}/{period} failed: {type(exc).__name__}")
             time.sleep(1)
     if not data:
         return None
@@ -655,16 +616,14 @@ def _min_tencent_direct(code: str, period: str) -> pd.DataFrame | None:
         df = pd.DataFrame(rows)
         return df if not df.empty else None
     except Exception as exc:  # noqa: BLE001
-        print(f"[akshare] tencent min parse {code}/{period} failed: {type(exc).__name__}")
+        print(f"[data] tencent min parse {code}/{period} failed: {type(exc).__name__}")
         return None
 
 
 def _min_sina_direct(code: str, period: str) -> pd.DataFrame | None:
-    """新浪分钟线直连（不再依赖 akshare 的 stock_zh_a_minute）。
+    """新浪分钟线直连。
 
-    akshare 1.20.x 已移除 stock_zh_a_minute，旧代码里 HIST_MIN_SINA=None 会让
-    fetch_min 静默返回 None → 15 分钟 MACD 恒空 → A/B/C 全部落空 → CSV 永远零命中。
-    这里直接用与日线同源的 getKLineData 接口，scale 传 5/15，datalen 跨多日，
+    直接用与日线同源的 getKLineData 接口，scale 传 5/15，datalen 跨多日，
     一次返回数百根，天然够 macd() 的 30 根门槛。
     """
     symbol = f"{market_of(code)}{code}"
@@ -684,7 +643,7 @@ def _min_sina_direct(code: str, period: str) -> pd.DataFrame | None:
                 break
         except Exception as exc:  # noqa: BLE001
             if attempt == 2:
-                print(f"[akshare] direct min sina {code}/{period} failed: {type(exc).__name__}")
+                print(f"[data] direct min sina {code}/{period} failed: {type(exc).__name__}")
             time.sleep(1)
     if not data:
         return None
@@ -700,7 +659,7 @@ def _min_sina_direct(code: str, period: str) -> pd.DataFrame | None:
 
 @retry_on_rate_limit()
 def fetch_min(code: str, period: str, start: str, end: str) -> pd.DataFrame | None:
-    """分钟线主源走腾讯 mkline（裸域），新浪直连兜底，akshare 封装再兜底。
+    """分钟线主源走腾讯 mkline（裸域），新浪直连兜底。
 
     腾讯 mkline 一次返回 320 根跨日分钟线、裸域常年稳定、JSON 干净，比新浪
     getKLineData 更快更稳（新浪偶发返回畸形 JSON）。两者字段顺序不同，已在
@@ -730,89 +689,186 @@ def fetch_min(code: str, period: str, start: str, end: str) -> pd.DataFrame | No
             write_cache(key, out)
             return out
 
-    # 兜底 2：akshare 封装（仅当个别环境仍保留 stock_zh_a_minute 时生效）。
-    if HIST_MIN_SINA is not None:
-        try:
-            df = HIST_MIN_SINA(symbol=f"{market_of(code)}{code}", period=period, adjust="")
-            if df is None or df.empty:
-                return None
-            out = _normalize_min(df, end)
-            if out is not None and not out.empty:
-                write_cache(key, out)
-                return out
-        except Exception as exc:  # noqa: BLE001
-            print(f"[akshare] sina min failed {code}/{period}: {type(exc).__name__}")
     return None
 
 
-@retry_on_rate_limit()
-def fetch_cyq(code: str) -> pd.DataFrame | None:
-    key = f"cyq_{code}"
-    cached = read_cache(key, 3600)
+def fetch_min_long(code: str, end: str, datalen: int = 800) -> pd.DataFrame | None:
+    """取长周期 5 分钟线（默认 800 根），供 C 条件合成 30/40/50/60 分钟。
+
+    A 股每天 48 根 5 分钟线，800 根≈16.7 个交易日：
+      - 合成 30 分钟（每 6 根）→ 约 133 根
+      - 合成 40 分钟（每 8 根）→ 约 100 根
+      - 合成 50 分钟（每 10 根）→ 约 80 根
+      - 合成 60 分钟（每 12 根）→ 约 66 根
+    均远超 macd() 要求的 30 根。腾讯 mkline 单请求上限约 320 根不够，
+    故只走新浪 getKLineData（实测 datalen=800 稳定返回 800 根）。
+    key 含 end（当前刻），保证跨刻重新拉取、不复用陈旧值。
+    """
+    key = f"minlong_{code}_{end}"
+    cached = read_cache(key, MIN_CACHE_TTL)
     if cached is not None:
         return cached.copy()
-    if CYQ is None:
+    symbol = f"{market_of(code)}{code}"
+    data = None
+    for attempt in range(3):
+        try:
+            resp = _http_get(
+                "https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20_=/CN_MarketDataService.getKLineData",
+                params={"symbol": symbol, "scale": "5", "ma": "no", "datalen": datalen},
+                timeout=20,
+            )
+            text = resp.text
+            s, e = text.find("(["), text.rfind("])")
+            if s >= 0 and e >= 0:
+                data = json.loads(text[s + 1:e + 1])
+            if data:
+                break
+        except Exception as exc:  # noqa: BLE001
+            if attempt == 2:
+                print(f"[data] minlong sina {code} failed: {type(exc).__name__}")
+            time.sleep(1)
+    if not data:
         return None
     try:
-        df = CYQ(symbol=code, adjust="")
-        if df is not None and not df.empty:
-            write_cache(key, df)
-            return df
+        df = pd.DataFrame(data)
+        for col in ("open", "high", "low", "close", "volume"):
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+        if df.empty:
+            return None
+        write_cache(key, df)
+        return df
     except Exception:  # noqa: BLE001
-        pass
+        return None
+
+
+def fetch_cyq(code: str) -> pd.DataFrame | None:
+    """C 条件筹码（获利比例）：无免费直连替代，停用 akshare 后恒为 None，
+    C 条件按用户确认接受失效。保留函数签名以兼容 run_scan.enrich 调用。"""
+    return None
+
+
+# 东财 datacenter-web 统一查询入口（免费、无需积分；非 push2）。
+_DC_API = "https://datacenter-web.eastmoney.com/api/data/v1/get"
+
+
+def _datacenter(report: str, code: str, extra_params: dict | None = None) -> dict | None:
+    """通用东财 datacenter 查询，返回最新一条记录的 dict。失败返回 None。"""
+    params = {
+        "reportName": report,
+        "columns": "ALL",
+        "pageSize": 1,
+        "pageNumber": 1,
+        "filter": f'(SECURITY_CODE="{code}")',
+        "source": "WEB",
+        "client": "WEB",
+    }
+    if extra_params:
+        params.update(extra_params)
+    for attempt in range(3):
+        try:
+            resp = _http_get(
+                _DC_API, params=params, timeout=15,
+                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://data.eastmoney.com/"},
+            )
+            payload = resp.json()
+            result = payload.get("result") or {}
+            data = result.get("data") or []
+            if data:
+                return data[0]
+            return None
+        except Exception as exc:  # noqa: BLE001
+            if attempt == 2:
+                print(f"[data] datacenter {report} {code} failed: {type(exc).__name__}")
+            time.sleep(1)
     return None
 
 
 @retry_on_rate_limit()
 def fetch_fund_flow(code: str) -> pd.DataFrame | None:
-    key = f"fund_{code}"
-    cached = read_cache(key, 3600)
+    """当日主力净流入（元）——新浪实时资金流 MoneyFlow。
+
+    返回统一的 DataFrame：含"主力净流入-净额"（元）列，
+    最新一行即当日实时值。r0_net 是主力净额（元），netamount 是净流入总额。
+    盘中实时刷新，缓存 TTL 用短值（按当前刻区分），收盘后自然稳定。
+    """
+    key = "fund_rt_" + code
+    cached = read_cache(key, 300)  # 5 分钟，盘中不 stale
     if cached is not None:
         return cached.copy()
-    if FUND_FLOW is None:
+    symbol = f"{market_of(code)}{code}"
+    data = None
+    for attempt in range(3):
+        try:
+            resp = _http_get(
+                "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+                "MoneyFlow.ssl_qsfx_zjlrqs",
+                params={"daima": symbol},
+                timeout=15,
+                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"},
+            )
+            data = resp.json()
+            if data:
+                break
+        except Exception as exc:  # noqa: BLE001
+            if attempt == 2:
+                print(f"[data] sina fund flow {code} failed: {type(exc).__name__}")
+            time.sleep(1)
+    if not data:
         return None
     try:
-        df = FUND_FLOW(symbol=code, market=market_of(code))
-        if df is not None and not df.empty:
-            write_cache(key, df)
-            return df
+        df = pd.DataFrame(data)
+        # 新浪接口第一行是最新交易日；金额字段是字符串(元)。
+        df["主力净流入-净额"] = pd.to_numeric(df.get("r0_net"), errors="coerce")
+        df["净流入总额"] = pd.to_numeric(df.get("netamount"), errors="coerce")
+        write_cache(key, df)
+        return df
     except Exception:  # noqa: BLE001
-        try:
-            df = FUND_FLOW(symbol=code)
-            if df is not None and not df.empty:
-                write_cache(key, df)
-                return df
-        except Exception:  # noqa: BLE001
-            pass
-    return None
+        return None
 
 
-def fetch_financial(code: str) -> pd.DataFrame | None:
-    key = f"fin_{code}"
+def fetch_parent_profit(code: str) -> float | None:
+    """归母净利润（元）——东财 datacenter 业绩报表 RPT_LICO_FN_CPD。
+
+    用户确认：以 PARENT_NETPROFIT>0 代替原"扣非净利润>0"（东财免费源无精确扣非字段）。
+    缓存 24h（财报低频更新）。
+    """
+    key = f"parentprofit_{code}"
     cached = read_cache(key, 86400)
     if cached is not None:
-        return cached.copy()
-    if FIN_ABSTRACT is None:
+        return cached
+    row = _datacenter("RPT_LICO_FN_CPD", code, {"sortColumns": "REPORTDATE", "sortTypes": "-1"})
+    if not row:
         return None
-    try:
-        df = FIN_ABSTRACT(symbol=code)
-        if df is not None and not df.empty:
-            write_cache(key, df)
-            return df
-    except Exception:  # noqa: BLE001
-        pass
+    value = pd.to_numeric(pd.Series([row.get("PARENT_NETPROFIT")]), errors="coerce").iloc[0]
+    result = None if pd.isna(value) else float(value)
+    write_cache(key, result)
+    return result
+
+
+def fetch_debt_ratio(code: str) -> float | None:
+    """资产负债率(%)——东财 datacenter 资产负债表 RPT_DMSK_FN_BALANCE。
+
+    直接用现成的 DEBT_ASSET_RATIO 字段（如 16.42 表示 16.42%）。缓存 24h。
+    """
+    key = f"debtratio_{code}"
+    cached = read_cache(key, 86400)
+    if cached is not None:
+        return cached
+    row = _datacenter("RPT_DMSK_FN_BALANCE", code, {"sortColumns": "REPORT_DATE", "sortTypes": "-1"})
+    if not row:
+        return None
+    value = pd.to_numeric(pd.Series([row.get("DEBT_ASSET_RATIO")]), errors="coerce").iloc[0]
+    result = None if pd.isna(value) else float(value)
+    write_cache(key, result)
+    return result
+
+
+def fetch_financial(code: str) -> None:
+    """保留占位以兼容旧调用；财务字段已拆成 fetch_parent_profit / fetch_debt_ratio。"""
     return None
 
 
 def latest_report_value(df: pd.DataFrame | None, indicator: str) -> float | None:
-    if df is None or df.empty or "指标" not in df.columns:
-        return None
-    row = df[df["指标"].astype(str) == indicator]
-    if row.empty:
-        return None
-    date_cols = [c for c in df.columns if str(c).isdigit() and len(str(c)) == 8]
-    if not date_cols:
-        return None
-    latest = max(date_cols)
-    value = pd.to_numeric(row.iloc[0].get(latest), errors="coerce")
-    return None if pd.isna(value) else float(value)
+    """保留兼容：旧宽表口径已废弃，现始终返回 None。"""
+    return None

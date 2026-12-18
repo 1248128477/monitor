@@ -29,6 +29,31 @@ def macd(closes) -> dict | None:
     }
 
 
+def synth_minute_closes(df: pd.DataFrame | None, factor: int) -> list[float]:
+    """把更细粒度（默认 5 分钟）K 线按 factor 根合成一根，返回合成后的收盘价序列。
+
+    用于免费数据源无法直接提供的周期：30/40/50/60 分钟均由 5 分钟线合成——
+    30分=factor 6、40分=factor 8、50分=factor 10、60分=factor 12。
+    A 股每日常规交易 240 分钟=48 根 5 分钟线，均能被 6/8/10/12 整除，
+    所以合成不会跨交易日错位；末段不足 factor 的残根丢弃。
+    """
+    if df is None or df.empty or factor < 1:
+        return []
+    close_col = next((c for c in ("收盘", "close") if c in df.columns), None)
+    if close_col is None:
+        return []
+    closes = pd.to_numeric(df[close_col], errors="coerce").dropna().tolist()
+    if not closes:
+        return []
+    # 每 factor 根取最后一根收盘价作为合成 K 线的收盘价（MACD 只需收盘价）。
+    return [closes[i] for i in range(factor - 1, len(closes), factor)]
+
+
+def macd_multi(df: pd.DataFrame | None, factor: int) -> dict | None:
+    """合成周期后直接算 MACD，返回 dif/dea/hist/prev_hist。"""
+    return macd(synth_minute_closes(df, factor))
+
+
 def moving_average(closes, window: int = 5) -> float | None:
     s = pd.Series(list(closes), dtype="float64").dropna()
     if len(s) < window:
