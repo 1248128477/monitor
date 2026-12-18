@@ -1,4 +1,6 @@
-# 精确锁定：akshare 接口改名频繁（如 stock_zh_a_hist -> stock_zh_a_hist_em），
-# 放宽版本范围会在升级后直接让抓取脚本报错。已用 1.20.46 验证核心接口可用。
-akshare==1.20.46
+# 纯直连数据源（东财 datacenter-web + 新浪 + 腾讯），零第三方数据库依赖。
+# 2026-12-18 起彻底停用 akshare：慢、接口改名频繁、partial 502，且 B 条件字段
+# 已全部用免费直连接口替代（见 core/akshare_client.py 顶部数据源分工说明）。
+# 只保留 pandas 与 requests（requests 为 Python 事实标准，显式声明便于复现）。
 pandas==2.2.3
+requests>=2.31.0
