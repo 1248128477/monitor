@@ -29,36 +29,55 @@ def macd(closes) -> dict | None:
     }
 
 
-def synth_minute_closes(df: pd.DataFrame | None, factor: int) -> list[float]:
-    """把更细粒度（默认 5 分钟）K 线按 factor 根合成一根，返回合成后的收盘价序列。
-
-    用于免费数据源无法直接提供的周期：30/40/50/60 分钟均由 5 分钟线合成——
-    30分=factor 6、40分=factor 8、50分=factor 10、60分=factor 12。
-    A 股每日常规交易 240 分钟=48 根 5 分钟线，均能被 6/8/10/12 整除，
-    所以合成不会跨交易日错位；末段不足 factor 的残根丢弃。
-    """
-    if df is None or df.empty or factor < 1:
-        return []
-    close_col = next((c for c in ("收盘", "close") if c in df.columns), None)
-    if close_col is None:
-        return []
-    closes = pd.to_numeric(df[close_col], errors="coerce").dropna().tolist()
-    if not closes:
-        return []
-    # 每 factor 根取最后一根收盘价作为合成 K 线的收盘价（MACD 只需收盘价）。
-    return [closes[i] for i in range(factor - 1, len(closes), factor)]
-
-
-def macd_multi(df: pd.DataFrame | None, factor: int) -> dict | None:
-    """合成周期后直接算 MACD，返回 dif/dea/hist/prev_hist。"""
-    return macd(synth_minute_closes(df, factor))
-
-
 def moving_average(closes, window: int = 5) -> float | None:
     s = pd.Series(list(closes), dtype="float64").dropna()
     if len(s) < window:
         return None
     return float(s.tail(window).mean())
+
+
+def atr14_pct(daily: pd.DataFrame | None) -> float | None:
+    """ATR14 百分比：Wilder 真实波幅 14 日均值的百分比（相对最新收盘价）。
+
+    用户口径：ATR14 <= 5.6%。TR = max(高-低, |高-昨收|, |低-昨收|)，
+    ATR = TR 的 14 日 Wilder 平滑，ATR% = ATR / 最新收盘 × 100。
+    日线至少需 15 根（1 根算 TR 需昨收 + 14 根平滑）。
+    """
+    if daily is None or len(daily) < 15:
+        return None
+    high = _series(daily, "最高", "high")
+    low = _series(daily, "最低", "low")
+    close = _series(daily, "收盘", "close")
+    if high is None or low is None or close is None:
+        return None
+    prev_close = close.shift(1)
+    tr = pd.concat([
+        high - low,
+        (high - prev_close).abs(),
+        (low - prev_close).abs(),
+    ], axis=1).max(axis=1)
+    atr = tr.ewm(alpha=1 / 14, adjust=False).mean().iloc[-1]
+    last_close = close.iloc[-1]
+    if pd.isna(atr) or pd.isna(last_close) or last_close == 0:
+        return None
+    return float(atr / last_close * 100)
+
+
+def volume_ratio_20(daily: pd.DataFrame | None) -> float | None:
+    """20 日均量比：当日成交量 ÷ 过去 20 日平均成交量（不含当日）。
+
+    用户口径：0.9–1.3。日线至少需 21 根（当日 1 根 + 过去 20 根）。
+    """
+    if daily is None or len(daily) < 21:
+        return None
+    vol = _series(daily, "成交量", "volume")
+    if vol is None:
+        return None
+    today = vol.iloc[-1]
+    avg20 = vol.iloc[-21:-1].mean()
+    if pd.isna(today) or pd.isna(avg20) or avg20 == 0:
+        return None
+    return float(today / avg20)
 
 
 def limit_up_count(daily: pd.DataFrame | None, days: int = 3) -> int:

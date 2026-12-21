@@ -692,56 +692,6 @@ def fetch_min(code: str, period: str, start: str, end: str) -> pd.DataFrame | No
     return None
 
 
-def fetch_min_long(code: str, end: str, datalen: int = 800) -> pd.DataFrame | None:
-    """取长周期 5 分钟线（默认 800 根），供 C 条件合成 30/40/50/60 分钟。
-
-    A 股每天 48 根 5 分钟线，800 根≈16.7 个交易日：
-      - 合成 30 分钟（每 6 根）→ 约 133 根
-      - 合成 40 分钟（每 8 根）→ 约 100 根
-      - 合成 50 分钟（每 10 根）→ 约 80 根
-      - 合成 60 分钟（每 12 根）→ 约 66 根
-    均远超 macd() 要求的 30 根。腾讯 mkline 单请求上限约 320 根不够，
-    故只走新浪 getKLineData（实测 datalen=800 稳定返回 800 根）。
-    key 含 end（当前刻），保证跨刻重新拉取、不复用陈旧值。
-    """
-    key = f"minlong_{code}_{end}"
-    cached = read_cache(key, MIN_CACHE_TTL)
-    if cached is not None:
-        return cached.copy()
-    symbol = f"{market_of(code)}{code}"
-    data = None
-    for attempt in range(3):
-        try:
-            resp = _http_get(
-                "https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20_=/CN_MarketDataService.getKLineData",
-                params={"symbol": symbol, "scale": "5", "ma": "no", "datalen": datalen},
-                timeout=20,
-            )
-            text = resp.text
-            s, e = text.find("(["), text.rfind("])")
-            if s >= 0 and e >= 0:
-                data = json.loads(text[s + 1:e + 1])
-            if data:
-                break
-        except Exception as exc:  # noqa: BLE001
-            if attempt == 2:
-                print(f"[data] minlong sina {code} failed: {type(exc).__name__}")
-            time.sleep(1)
-    if not data:
-        return None
-    try:
-        df = pd.DataFrame(data)
-        for col in ("open", "high", "low", "close", "volume"):
-            if col in df.columns:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
-        if df.empty:
-            return None
-        write_cache(key, df)
-        return df
-    except Exception:  # noqa: BLE001
-        return None
-
-
 def fetch_cyq(code: str) -> pd.DataFrame | None:
     """C 条件筹码（获利比例）：无免费直连替代，停用 akshare 后恒为 None，
     C 条件按用户确认接受失效。保留函数签名以兼容 run_scan.enrich 调用。"""

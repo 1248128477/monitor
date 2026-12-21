@@ -28,28 +28,6 @@ def is_excluded(code: str, name: str) -> bool:
     return any(token in name.upper() for token in EXCLUDED_NAME_TOKENS)
 
 
-def macd_strict(snapshot: dict | None) -> bool:
-    """C 条件专用：MACD柱(hist)>0 且 DIF>DEA 同时成立。
-
-    hist=2×(DIF−DEA)，故 hist>0 与 DIF>DEA 数学等价；这里两条都显式判断，
-    完全对齐用户对 C 条件"macd>0 且 DIF>DEA"的逐字描述。
-    """
-    if not snapshot:
-        return False
-    hist = num(snapshot.get("hist"))
-    dif = num(snapshot.get("dif"))
-    dea = num(snapshot.get("dea"))
-    return hist is not None and dif is not None and dea is not None and hist > 0 and dif > dea
-
-
-def macd_hist_pos(snapshot: dict | None) -> bool:
-    """C 条件专用：只看 MACD柱(hist)>0（用于 40/50 分钟，用户只要求 macd>0）。"""
-    if not snapshot:
-        return False
-    hist = num(snapshot.get("hist"))
-    return hist is not None and hist > 0
-
-
 def macd_ok(snapshot: dict | None, require_strength: bool) -> bool:
     """对齐东方财富 APP 的"MACD值"口径。
 
@@ -125,14 +103,20 @@ def evaluate(condition: str, base: dict, ctx: dict) -> bool:
         ])
 
     if condition == "C":
-        # C 改为纯多周期 MACD：30/60 分钟要求 macd>0 且 DIF>DEA，
-        # 40/50 分钟要求 macd>0。不再看涨幅/换手/量比/市值/获利比例。
-        # 排除项（ST/退市/科创/创业/北交）已在函数开头统一处理。
+        # C 条件（2026-12-21 定版）：MA20 偏离>0、日线 MACD柱>0、
+        # 20日均量比 0.9-1.3、涨幅 1%-4%、换手 3%-12%、ATR14<=5.6%、
+        # 现价>开盘价。排除项已在函数开头统一处理。
+        ma20 = num(ctx.get("MA20(元)"))
+        atr = num(ctx.get("ATR14(%)"))
+        vr20 = num(ctx.get("20日均量比"))
         return all([
-            macd_strict(ctx.get("macd_30")),
-            macd_strict(ctx.get("macd_60")),
-            macd_hist_pos(ctx.get("macd_40")),
-            macd_hist_pos(ctx.get("macd_50")),
+            ma20 is not None and price is not None and price > ma20,
+            macd_ok(ctx.get("macd_daily"), False),
+            in_range(vr20, 0.9, 1.3),
+            in_range(pct, 1, 4),
+            in_range(turnover, 3, 12),
+            atr is not None and atr <= 5.6,
+            price is not None and open_price is not None and price > open_price,
         ])
 
     return False
