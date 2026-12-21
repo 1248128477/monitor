@@ -24,7 +24,9 @@ from core.data_store import (  # noqa: E402
     read_csv, row_key, write_csv,
 )
 from core.feishu import send_daily_card  # noqa: E402
-from core.indicators import limit_up_count, macd, macd_multi, moving_average  # noqa: E402
+from core.indicators import (  # noqa: E402
+    atr14_pct, limit_up_count, macd, moving_average, volume_ratio_20,
+)
 from core.renderer import render_all  # noqa: E402
 
 DRY_RUN = os.environ.get("DRY_RUN", "").lower() in {"1", "true", "yes"}
@@ -107,6 +109,22 @@ def prefilter(base: dict) -> bool:
     )
 
 
+def prefilter_union(base: dict) -> bool:
+    """三套条件并集粗筛：只卡涨幅≥1、换手≥3、非排除项。
+
+    量比/市值门槛下放到 A/B 的 evaluate 里判定——新 C 的涨幅1-4/换手3-12
+    落在此范围内，但不要求量比>1.2，若沿用 strict prefilter 会误杀 C 候选。
+    """
+    if is_excluded(base["代码"], base["名称"]):
+        return False
+    pct = to_float(base.get("当日涨幅(%)"))
+    turnover = to_float(base.get("换手率(%)"))
+    return bool(
+        pct is not None and pct >= 1
+        and turnover is not None and turnover >= 3
+    )
+
+
 def make_base(row: dict) -> dict:
     def monetary(value, divisor):
         number = to_float(value)
@@ -144,7 +162,8 @@ def enrich(code: str, start: str, end: str, min_start: str, min_end: str) -> dic
         "MACD": "—", "MACD柱": "—", "上一根MACD柱": "—",
         "15分钟MACD": "—", "15分钟MACD柱": "—", "15分钟上一根MACD柱": "—",
         "5分钟MACD": "—", "MACD口径": "—",
-        "MA5(元)": "—", "近3日涨停次数": "—",
+        "MA5(元)": "—", "MA20(元)": "—", "近3日涨停次数": "—",
+        "ATR14(%)": "—", "20日均量比": "—",
         "获利比例": "—", "平均成本(元)": "—",
         "90成本-低(元)": "—", "90成本-高(元)": "—",
         "70成本-低(元)": "—", "70成本-高(元)": "—",
@@ -169,7 +188,14 @@ def enrich(code: str, start: str, end: str, min_start: str, min_end: str) -> dic
                 round(daily_macd["prev_hist"], 4) if daily_macd["prev_hist"] is not None else "—"
             )
         ctx["MA5(元)"] = moving_average(closes, 5) or "—"
+        ma20 = moving_average(closes, 20)
+        ctx["MA20(元)"] = round(ma20, 4) if ma20 is not None else "—"
         ctx["近3日涨停次数"] = limit_up_count(daily, 3)
+        # C 条件新增：ATR14 百分比、20 日均量比（均来自日线）。
+        atr = atr14_pct(daily)
+        ctx["ATR14(%)"] = round(atr, 4) if atr is not None else "—"
+        vr20 = volume_ratio_20(daily)
+        ctx["20日均量比"] = round(vr20, 4) if vr20 is not None else "—"
     else:
         ctx["macd_daily"] = None
 
@@ -213,49 +239,6 @@ def enrich(code: str, start: str, end: str, min_start: str, min_end: str) -> dic
     return ctx
 
 
-# C 条件各周期：由 5 分钟线合成的因子（每 N 根 5 分钟线合成一根）。
-# 30分=6、40分=8、50分=10、60分=12（A股每天48根5分线，均可整除）。
-C_SYNTH = {"30": 6, "40": 8, "50": 10, "60": 12}
-
-
-def enrich_c(code: str, min_end: str) -> dict:
-    """C 条件轻量 enrich：只取一次长 5 分钟线，合成 30/40/50/60 分钟算 MACD。
-
-    C 是纯多周期 MACD 条件，不需要日线/资金流/财务/筹码，故不复用重量级 enrich，
-    单只票只有 1 次 HTTP 请求，全市场约 3400 只并发可在 1 分钟内完成。
-    """
-    ctx: dict = {
-        "MACD": "—", "MACD柱": "—", "上一根MACD柱": "—",
-        "15分钟MACD": "—", "15分钟MACD柱": "—", "15分钟上一根MACD柱": "—",
-        "5分钟MACD": "—", "MACD口径": "—",
-        "30分钟MACD": "—", "30分钟MACD柱": "—", "30分钟DIF": "—", "30分钟DEA": "—",
-        "40分钟MACD": "—", "40分钟MACD柱": "—",
-        "50分钟MACD": "—", "50分钟MACD柱": "—",
-        "60分钟MACD": "—", "60分钟MACD柱": "—", "60分钟DIF": "—", "60分钟DEA": "—",
-        "MA5(元)": "—", "近3日涨停次数": "—",
-        "获利比例": "—", "平均成本(元)": "—",
-        "90成本-低(元)": "—", "90成本-高(元)": "—",
-        "70成本-低(元)": "—", "70成本-高(元)": "—",
-        "主力净流入(万)": "—", "主力净占比(%)": "—",
-        "扣非净利润(亿)": "—", "资产负债率(%)": "—",
-        "5分钟涨跌幅(%)": "—", "5分钟收盘价(元)": "—",
-        "15分钟涨跌幅(%)": "—", "15分钟收盘价(元)": "—",
-        "北向资金": "—", "龙虎榜": "—", "大宗交易": "—",
-    }
-    frame = client.fetch_min_long(code, min_end)
-    if frame is None or frame.empty:
-        return ctx
-    for period, factor in C_SYNTH.items():
-        snapshot = macd_multi(frame, factor)
-        ctx[f"macd_{period}"] = snapshot
-        if snapshot:
-            ctx[f"{period}分钟MACD"] = round(snapshot["hist"], 4)
-            ctx[f"{period}分钟MACD柱"] = round(snapshot["hist"], 4)
-            ctx[f"{period}分钟DIF"] = round(snapshot["dif"], 4)
-            ctx[f"{period}分钟DEA"] = round(snapshot["dea"], 4)
-    return ctx
-
-
 def build_row(base: dict, ctx: dict, condition: str, stamp: str) -> dict:
     row = {field: "—" for field in MAIN_FIELDS}
     row.update(base)
@@ -268,7 +251,7 @@ def build_row(base: dict, ctx: dict, condition: str, stamp: str) -> dict:
     row["MACD口径"] = {
         "A": "日线=折中版+动能转强；15分钟=折中版+动能转强",
         "B": "日线=折中版；15分钟=折中版",
-        "C": "30分/60分=柱>0且DIF>DEA；40分/50分=柱>0（5分钟线合成）",
+        "C": "日线=折中版；MA20偏离>0；ATR14<=5.6%；20日均量比0.9-1.3",
     }.get(condition, "—")
     row["首次入选日期"] = stamp[:10]
     row["首次入选时间"] = stamp[11:16]
@@ -313,59 +296,42 @@ def scan_tick(now: datetime) -> tuple[list[dict], str]:
         return [], date_text
     spot = client.normalize_spot(spot_raw)
     bases = [make_base(row) for _, row in spot.iterrows()]
-    # A/B 走原粗筛（涨幅/换手/量比/市值，约 160 只）；C 改为纯多周期 MACD，
-    # 不卡这些字段，候选池只做排除项过滤（排除 ST/退市/科创/创业/北交，约 3400 只）。
-    candidates = [base for base in bases if prefilter(base)]
-    c_candidates = [
-        base for base in bases
-        if not is_excluded(base.get("代码", ""), base.get("名称", ""))
-    ]
-    print(f"[scan] AB candidates={len(candidates)}, C candidates={len(c_candidates)}")
+    # 合并候选池：覆盖 A/B/C 三套条件的并集下限。A/B 要量比>1.2、市值≥20，
+    # 新 C 只要涨幅1-4、换手3-12（不卡量比/市值），故粗筛放宽到涨幅≥1、换手≥3、
+    # 非排除项，量比/市值门槛下放到 A/B 各自的 evaluate 里判定，不误杀 C。
+    candidates = [base for base in bases if prefilter_union(base)]
+    print(f"[scan] candidates={len(candidates)}")
 
-    # 并发 enrich：A/B 重量级（日线/5分/15分/资金流/财报，约160只）；C 轻量级
-    # （仅1次长5分线合成4周期，约3400只）。两类任务放同一线程池，用 tag 区分。
+    # 并发 enrich：单只票取日线/5分/15分/资金流/财报等（含 C 需要的 MA20/ATR14/
+    # 20日均量比，都来自日线）。同一线程池，每只 enrich 一次后对 A/B/C 全部判定。
     # 并发上限收紧：线程过多 + numpy BLAS 内部多线程叠加，曾在 Actions 触发
-    # Segmentation fault（exit 139）。12 线程足够，可用 SCAN_WORKERS 覆盖。
-    workers = max(1, min(12, int(os.environ.get("SCAN_WORKERS", "8"))))
+    # Segmentation fault（exit 139）。可用 SCAN_WORKERS 覆盖（上限 12）。
+    workers = max(1, min(12, int(os.environ.get("SCAN_WORKERS", "6"))))
     print(f"[scan] enrich workers={workers}")
     new_by_condition: dict[str, list[dict]] = {"A": [], "B": [], "C": []}
-    done_ab = 0
-    done_c = 0
+    done = 0
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        # value = (tag, base)；tag 决定用重量级还是轻量级结果。
-        future_map = {}
-        for base in candidates:
-            fut = pool.submit(enrich, base["代码"], start, end, min_start, min_end)
-            future_map[fut] = ("AB", base)
-        for base in c_candidates:
-            fut = pool.submit(enrich_c, base["代码"], min_end)
-            future_map[fut] = ("C", base)
-        total = len(future_map)
+        future_map = {
+            pool.submit(enrich, base["代码"], start, end, min_start, min_end): base
+            for base in candidates
+        }
         for future in as_completed(future_map):
-            tag, base = future_map[future]
+            base = future_map[future]
+            done += 1
             try:
                 ctx = future.result()
             except Exception as exc:  # noqa: BLE001
-                print(f"[scan] enrich({tag}) failed {base['代码']}: {exc}")
+                print(f"[scan] enrich failed {base['代码']}: {exc}")
                 continue
-            if tag == "AB":
-                done_ab += 1
-                # B 专属字段：新浪快照字段缺失时用 base 补上（两个都有值时以 ctx 为准）。
-                for _k in ("主力净流入(万)", "扣非净利润(亿)", "资产负债率(%)", "MA5(元)"):
-                    if to_float(ctx.get(_k)) is None and to_float(base.get(_k)) is not None:
-                        ctx[_k] = base[_k]
-                for condition in ("A", "B"):
-                    if evaluate(condition, base, ctx):
-                        new_by_condition[condition].append(build_row(base, ctx, condition, stamp))
-                if done_ab % 20 == 0 or done_ab == len(candidates):
-                    print(f"[scan] AB enriched {done_ab}/{len(candidates)}")
-            else:
-                done_c += 1
-                if evaluate("C", base, ctx):
-                    new_by_condition["C"].append(build_row(base, ctx, "C", stamp))
-                if done_c % 400 == 0 or done_c == len(c_candidates):
-                    print(f"[scan] C enriched {done_c}/{len(c_candidates)}")
-        print(f"[scan] enrich done total={total}")
+            # B 专属字段：新浪快照字段缺失时用 base 补上（两个都有值时以 ctx 为准）。
+            for _k in ("主力净流入(万)", "扣非净利润(亿)", "资产负债率(%)", "MA5(元)"):
+                if to_float(ctx.get(_k)) is None and to_float(base.get(_k)) is not None:
+                    ctx[_k] = base[_k]
+            for condition in ("A", "B", "C"):
+                if evaluate(condition, base, ctx):
+                    new_by_condition[condition].append(build_row(base, ctx, condition, stamp))
+            if done % 20 == 0 or done == len(candidates):
+                print(f"[scan] enriched {done}/{len(candidates)}")
 
     all_new: list[dict] = []
     for condition, new_rows in new_by_condition.items():
